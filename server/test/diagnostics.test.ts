@@ -5,7 +5,10 @@ import jsonata from 'jsonata';
 describe('JSONata error reporting', () => {
     it('should return information on syntax errors', () => {
         try {
-            jsonata('Account.Order.(Product))');
+            jsonata(
+                'Account.Order.(Product))'
+                  // 123456789012345678901234
+            );
         } catch (e) {
             expect(e.message).toContain('Syntax error: ")"');
             expect(e.position).toBe(24);
@@ -16,7 +19,10 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unknown functions', () => {
         try {
-            jsonata('$unknownFunction()');
+            jsonata(
+                '$unknownFunction()'
+                  // 12345678901234567890
+            );
         } catch (e) {
             expect(e.message).toContain('Unknown function: unknownFunction');
             expect(e.position).toBe(1);
@@ -27,7 +33,10 @@ describe('JSONata error reporting', () => {
 
     it('should return information on invalid path expressions', () => {
         try {
-            jsonata('Account.Order..Product'); // Double dot is invalid
+            jsonata(
+                'Account.Order..Product'
+                  // 12345678901234567890
+            ); // Double dot is invalid
         } catch (e) {
             expect(e.message).toContain('Syntax error: ".."');
             expect(e.position).toBe(15);
@@ -38,7 +47,10 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unclosed string literals', () => {
         try {
-            jsonata('"unclosed string');
+            jsonata(
+                '"unclosed string'
+                   // 12345678901234567890
+            );
         } catch (e) {
             expect(e.message).toContain('String literal must be terminated by');
             expect(e.position).toBe(16);
@@ -49,7 +61,10 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unexpected end of expression', () => {
         try {
-            jsonata('Account.Order.(');
+            jsonata(
+                'Account.Order.('
+                  // 12345678901234567890
+            );
         } catch (e) {
             expect(e.message).toContain('Expected ")" before end of expression');
             expect(e.position).toBe(15);
@@ -60,7 +75,10 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unexpected token', () => {
         try {
-            jsonata('Account.Order.{');
+            jsonata(
+                'Account.Order.{'
+                  // 12345678901234567890
+            );
         } catch (e) {
             expect(e.message).toContain('Expected ":" before end of expression');
             expect(e.position).toBe(15);

@@ -3,7 +3,6 @@ import {
     TextDocuments,
     ProposedFeatures,
     InitializeParams,
-    DidChangeConfigurationNotification,
     CompletionItem,
     CompletionItemKind,
     TextDocumentPositionParams,
@@ -12,7 +11,8 @@ import {
     Diagnostic,
     DiagnosticSeverity,
     Hover,
-    MarkupKind
+    MarkupKind,
+    NotificationType
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -21,19 +21,43 @@ import jsonata from 'jsonata';
 const connection = createConnection(ProposedFeatures.all);
 const documents: TextDocuments<TextDocument> = new TextDocuments(TextDocument);
 
+// --- Data Stores ---
+// Stores JSON data associated with a document URI
+const documentData = new Map<string, any>();
+
 // --- Server Initialization ---
 
-connection.onInitialize((params: InitializeParams) => {
-    const result: InitializeResult = {
+connection.onInitialize((params: InitializeParams): InitializeResult => {
+    return {
         capabilities: {
             textDocumentSync: TextDocumentSyncKind.Incremental,
-            completionProvider: {
-                resolveProvider: true
-            },
-            hoverProvider: true // Add hover capability
+            completionProvider: { resolveProvider: true },
+            hoverProvider: true
         }
     };
-    return result;
+});
+
+// --- Custom Notification for Setting Data ---
+
+const setDataNotification = new NotificationType<{ uri: string, data: string }>('jsonata/setData');
+
+connection.onNotification(setDataNotification, ({ uri, data }) => {
+    try {
+        const jsonData = JSON.parse(data);
+        documentData.set(uri, jsonData);
+        // Re-validate the document with the new data context
+        const doc = documents.get(uri);
+        if (doc) {
+            validateTextDocument(doc);
+        }
+    } catch (error: any) {
+        console.error(`Failed to parse JSON data for ${uri}: ${error.message}`);
+    }
+});
+
+documents.onDidClose(e => {
+    // Clean up the data store when a document is closed
+    documentData.delete(e.document.uri);
 });
 
 documents.onDidChangeContent(change => {
@@ -57,22 +81,56 @@ const jsonataFunctions = [
     { label: '$reduce', detail: '$reduce(array, function, init)', documentation: 'Reduces an array to a single value.' }
 ];
 
-// --- Diagnostics (Error Squiggles) ---
+// --- Diagnostics (Syntax and Runtime Errors) ---
 
 async function validateTextDocument(textDocument: TextDocument): Promise<void> {
     const text = textDocument.getText();
     const diagnostics: Diagnostic[] = [];
+    let expression;
+
+    // 1. Syntax Validation
     try {
-        jsonata(text);
+        expression = jsonata(text);
     } catch (error: any) {
         const { message, position } = error;
         const startPosition = textDocument.positionAt(position || 0);
         const line = textDocument.getText({ start: { line: startPosition.line, character: 0 }, end: { line: startPosition.line + 1, character: 0 } }).trimEnd();
         const endPosition = { line: startPosition.line, character: Math.max(startPosition.character, line.length) };
-        diagnostics.push({ severity: DiagnosticSeverity.Error, range: { start: startPosition, end: endPosition }, message, source: 'jsonata' });
+
+        diagnostics.push({
+            severity: DiagnosticSeverity.Error,
+            range: { start: startPosition, end: endPosition },
+            message,
+            source: 'jsonata-syntax'
+        });
+
+        connection.sendDiagnostics({ uri: textDocument.uri, diagnostics });
+        return; // Stop if syntax is wrong
     }
+
+    // 2. Runtime Validation (if data is available)
+    const data = documentData.get(textDocument.uri);
+    if (data) {
+        try {
+            console.log("evaluating ", expression, "with", data)
+            await expression.evaluate(data);
+        } catch (error: any) {
+            const diagnostic: Diagnostic = {
+                severity: DiagnosticSeverity.Warning,
+                range: {
+                    start: textDocument.positionAt(0),
+                    end: textDocument.positionAt(text.length)
+                },
+                message: `Runtime Error: ${error.message}`,
+                source: 'jsonata-runtime'
+            };
+            diagnostics.push(diagnostic);
+        }
+    }
+
     connection.sendDiagnostics({ uri: textDocument.uri, diagnostics });
 }
+
 
 // --- Code Completion ---
 

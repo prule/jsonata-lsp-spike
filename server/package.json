@@ -2,7 +2,8 @@
   "name": "jsonata-lsp-server",
   "version": "1.0.0",
   "scripts": {
-    "compile": "tsc -p ."
+    "compile": "tsc -p .",
+    "test": "vitest"
   },
   "dependencies": {
     "vscode-languageserver": "^7.0.0",
@@ -11,6 +12,7 @@
   },
   "devDependencies": {
     "@types/node": "^16.0.0",
-    "typescript": "^4.6.4"
+    "typescript": "^4.6.4",
+    "vitest": "^0.34.6"
   }
 }

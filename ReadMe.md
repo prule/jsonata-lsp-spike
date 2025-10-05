@@ -1,4 +1,11 @@
 
+## Running
+
+```shell
+npm run compile --workspaces
+cd test-client
+npm start
+```
 
 ## Sample run
 

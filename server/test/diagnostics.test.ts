@@ -1,15 +1,21 @@
 
 import { describe, it, expect } from 'vitest';
 import jsonata from 'jsonata';
+import {fail} from "node:assert";
 
 describe('JSONata error reporting', () => {
     it('should return information on syntax errors', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 'Account.Order.(Product))'
                   // 123456789012345678901234
             );
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
+            console.log(JSON.stringify(e, null, 2))
             expect(e.message).toContain('Syntax error: ")"');
             expect(e.position).toBe(24);
             expect(e.token).toBe(')');
@@ -19,25 +25,35 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unknown functions', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 '$unknownFunction()'
                   // 12345678901234567890
             );
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
-            expect(e.message).toContain('Unknown function: unknownFunction');
-            expect(e.position).toBe(1);
+            console.log(JSON.stringify(e, null, 2))
+            expect(e.message).toContain('Attempted to invoke a non-function');
+            expect(e.position).toBe(17);
             expect(e.token).toBe('unknownFunction');
-            expect(e.code).toBe('T0410');
+            expect(e.code).toBe('T1006');
         }
     });
 
     it('should return information on invalid path expressions', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 'Account.Order..Product'
                   // 12345678901234567890
             ); // Double dot is invalid
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
+            console.log(JSON.stringify(e, null, 2))
             expect(e.message).toContain('Syntax error: ".."');
             expect(e.position).toBe(15);
             expect(e.token).toBe('..');
@@ -47,11 +63,16 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unclosed string literals', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 '"unclosed string'
                    // 12345678901234567890
             );
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
+            console.log(JSON.stringify(e, null, 2))
             expect(e.message).toContain('String literal must be terminated by');
             expect(e.position).toBe(16);
             expect(e.token).toBeUndefined();
@@ -61,40 +82,62 @@ describe('JSONata error reporting', () => {
 
     it('should return information on unexpected end of expression', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 'Account.Order.('
                   // 12345678901234567890
             );
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
+            console.log(JSON.stringify(e, null, 2))
             expect(e.message).toContain('Expected ")" before end of expression');
             expect(e.position).toBe(15);
             expect(e.token).toBe('(end)'); // Or expect(e.token).toBe(''); depending on JSONata's exact behavior
             expect(e.code).toBe('S0203');
+            expect(e.value).toBe(')');
         }
     });
 
     it('should return information on unexpected token', () => {
         try {
-            jsonata(
+            const exp = jsonata(
                 'Account.Order.{'
                   // 12345678901234567890
             );
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
+
         } catch (e) {
+            console.log(JSON.stringify(e, null, 2))
             expect(e.message).toContain('Expected ":" before end of expression');
             expect(e.position).toBe(15);
             expect(e.token).toBe('(end)');
             expect(e.code).toBe('S0203');
+            expect(e.value).toBe(':');
         }
     });
 
     it('should return information on wrong function parameters', () => {
         try {
-            jsonata('$substring("hello", 1, "a")');
+            // in this case we actually have to run the expression to get the error.
+            // its not reported when building the expression
+            const exp = jsonata(
+                '$substring("hello", 1, "a")');
+                  // 12345678901234567890
+            const result = exp.evaluate({});
+            console.log("result", result)
+            fail('Expected an error to be thrown');
         } catch (e) {
-            expect(e.message).toContain('The third argument of the substring function must be a non-negative integer');
-            expect(e.position).toBe(22);
-            expect(e.token).toBe('"a"');
+            console.log(JSON.stringify(e, null, 2))
+            expect(e.message).toContain('Argument 3 of function "substring" does not match function signature');
+            expect(e.token).toBe('substring');
             expect(e.code).toBe('T0410');
+            expect(e.value).toBe('a');
+            expect(e.index).toBe(3);
+            expect(e.position).toBe(11);
         }
     });
 });

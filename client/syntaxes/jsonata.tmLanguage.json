@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "JSONata",
+  "patterns": [
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#functions"
+    }
+  ],
+  "repository": {
+    "strings": {
+      "name": "string.quoted.double.jsonata",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.jsonata",
+          "match": "\\."
+        }
+      ]
+    },
+    "functions": {
+      "name": "support.function.jsonata",
+      "match": "\\$[a-zA-Z]+"
+    }
+  },
+  "scopeName": "source.jsonata"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "jsonata-lsp-mono",
+  "private": true,
+  "workspaces": [
+    "client",
+    "server"
+  ]
+}

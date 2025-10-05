@@ -86,4 +86,15 @@ describe('JSONata error reporting', () => {
             expect(e.code).toBe('S0203');
         }
     });
+
+    it('should return information on wrong function parameters', () => {
+        try {
+            jsonata('$substring("hello", 1, "a")');
+        } catch (e) {
+            expect(e.message).toContain('The third argument of the substring function must be a non-negative integer');
+            expect(e.position).toBe(22);
+            expect(e.token).toBe('"a"');
+            expect(e.code).toBe('T0410');
+        }
+    });
 });

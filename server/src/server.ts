@@ -10,7 +10,9 @@ import {
     TextDocumentSyncKind,
     InitializeResult,
     Diagnostic,
-    DiagnosticSeverity
+    DiagnosticSeverity,
+    Hover,
+    MarkupKind
 } from 'vscode-languageserver/node';
 
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -19,73 +21,26 @@ import jsonata from 'jsonata';
 const connection = createConnection(ProposedFeatures.all);
 const documents: TextDocuments<TextDocument> = new TextDocuments(TextDocument);
 
-let hasConfigurationCapability = false;
-let hasWorkspaceFolderCapability = false;
+// --- Server Initialization ---
 
 connection.onInitialize((params: InitializeParams) => {
-    const capabilities = params.capabilities;
-    hasConfigurationCapability = !!(capabilities.workspace && !!capabilities.workspace.configuration);
-    hasWorkspaceFolderCapability = !!(capabilities.workspace && !!capabilities.workspace.workspaceFolders);
-
     const result: InitializeResult = {
         capabilities: {
             textDocumentSync: TextDocumentSyncKind.Incremental,
             completionProvider: {
                 resolveProvider: true
-            }
+            },
+            hoverProvider: true // Add hover capability
         }
     };
-    if (hasWorkspaceFolderCapability) {
-        result.capabilities.workspace = {
-            workspaceFolders: {
-                supported: true
-            }
-        };
-    }
     return result;
-});
-
-connection.onInitialized(() => {
-    if (hasConfigurationCapability) {
-        connection.client.register(DidChangeConfigurationNotification.type, undefined);
-    }
-    if (hasWorkspaceFolderCapability) {
-        connection.workspace.onDidChangeWorkspaceFolders(_event => {
-            connection.console.log('Workspace folder change event received.');
-        });
-    }
 });
 
 documents.onDidChangeContent(change => {
     validateTextDocument(change.document);
 });
 
-async function validateTextDocument(textDocument: TextDocument): Promise<void> {
-    const text = textDocument.getText();
-    const diagnostics: Diagnostic[] = [];
-
-    try {
-        jsonata(text);
-    } catch (error: any) {
-        const { message, position } = error;
-        const startPosition = textDocument.positionAt(position || 0);
-        // Try to find a reasonable end position
-        const line = textDocument.getText({ start: { line: startPosition.line, character: 0 }, end: { line: startPosition.line + 1, character: 0 } }).trimEnd();
-        const endPosition = { line: startPosition.line, character: Math.max(startPosition.character, line.length) };
-
-        const diagnostic: Diagnostic = {
-            severity: DiagnosticSeverity.Error,
-            range: { start: startPosition, end: endPosition },
-            message: message,
-            source: 'jsonata'
-        };
-        diagnostics.push(diagnostic);
-    }
-
-    connection.sendDiagnostics({ uri: textDocument.uri, diagnostics });
-}
-
-// --- Code Completion --- //
+// --- Data for Features ---
 
 const jsonataFunctions = [
     { label: '$sum', detail: '$sum(array)', documentation: 'Returns the sum of the numbers in an array.' },
@@ -102,28 +57,76 @@ const jsonataFunctions = [
     { label: '$reduce', detail: '$reduce(array, function, init)', documentation: 'Reduces an array to a single value.' }
 ];
 
-connection.onCompletion(
-    (_textDocumentPosition: TextDocumentPositionParams): CompletionItem[] => {
-        // For now, we'll return all functions every time. 
-        // A more advanced implementation would check the surrounding text.
-        return jsonataFunctions.map((func, index) => ({
-            label: func.label,
-            kind: CompletionItemKind.Function,
-            data: index // Use the index as a unique identifier
-        }));
-    }
-);
+// --- Diagnostics (Error Squiggles) ---
 
-connection.onCompletionResolve(
-    (item: CompletionItem): CompletionItem => {
-        const funcData = jsonataFunctions[item.data];
-        if (funcData) {
-            item.detail = funcData.detail;
-            item.documentation = funcData.documentation;
-        }
-        return item;
+async function validateTextDocument(textDocument: TextDocument): Promise<void> {
+    const text = textDocument.getText();
+    const diagnostics: Diagnostic[] = [];
+    try {
+        jsonata(text);
+    } catch (error: any) {
+        const { message, position } = error;
+        const startPosition = textDocument.positionAt(position || 0);
+        const line = textDocument.getText({ start: { line: startPosition.line, character: 0 }, end: { line: startPosition.line + 1, character: 0 } }).trimEnd();
+        const endPosition = { line: startPosition.line, character: Math.max(startPosition.character, line.length) };
+        diagnostics.push({ severity: DiagnosticSeverity.Error, range: { start: startPosition, end: endPosition }, message, source: 'jsonata' });
     }
-);
+    connection.sendDiagnostics({ uri: textDocument.uri, diagnostics });
+}
+
+// --- Code Completion ---
+
+connection.onCompletion((_pos: TextDocumentPositionParams): CompletionItem[] => {
+    return jsonataFunctions.map((func, index) => ({
+        label: func.label,
+        kind: CompletionItemKind.Function,
+        data: index
+    }));
+});
+
+connection.onCompletionResolve((item: CompletionItem): CompletionItem => {
+    const funcData = jsonataFunctions[item.data];
+    if (funcData) {
+        item.detail = funcData.detail;
+        item.documentation = funcData.documentation;
+    }
+    return item;
+});
+
+// --- Hover Information ---
+
+connection.onHover((params: TextDocumentPositionParams): Hover | null => {
+    const document = documents.get(params.textDocument.uri);
+    if (!document) return null;
+
+    const line = document.getText({ start: { line: params.position.line, character: 0 }, end: { line: params.position.line + 1, character: 0 } });
+    const wordRegex = /\$[a-zA-Z]+/g;
+    let match;
+    while ((match = wordRegex.exec(line))) {
+        const word = match[0];
+        const start = match.index;
+        const end = start + word.length;
+
+        if (params.position.character >= start && params.position.character <= end) {
+            const funcData = jsonataFunctions.find(func => func.label === word);
+            if (funcData) {
+                return {
+                    contents: {
+                        kind: MarkupKind.Markdown,
+                        value: [
+                            '```jsonata',
+                            funcData.detail,
+                            '```',
+                            '---',
+                            funcData.documentation
+                        ].join('\n')
+                    }
+                };
+            }
+        }
+    }
+    return null;
+});
 
 documents.listen(connection);
 connection.listen();

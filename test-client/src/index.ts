@@ -1,97 +1,81 @@
 import * as path from 'path';
+import * as fs from 'fs';
 import { ChildProcess, spawn } from 'child_process';
 import {
     StreamMessageReader,
     StreamMessageWriter,
     createMessageConnection,
+    MessageConnection,
     RequestType
 } from 'vscode-jsonrpc/node';
-import { CompletionItem } from 'vscode-languageserver-types';
 
-// The main function to run the test
-async function runTest() {
-    console.log('--- Starting JSONata LSP Completion Test Client ---');
+// The main function that runs all tests.
+async function main() {
+    console.log('====== Starting JSONata LSP Test Suite ======\n');
 
-    // 1. Start the language server as a child process
-    const serverPath = path.join(__dirname, '../../server/out/server.js');
-    const serverProcess: ChildProcess = spawn('node', [serverPath, '--stdio']);
+    // 1. Find all test files in the current directory
+    const testFiles = fs.readdirSync(__dirname).filter(file => 
+        file.startsWith('test-') && file.endsWith('.js')
+    );
 
-    if (!serverProcess.stdout || !serverProcess.stdin || !serverProcess.stderr) {
-        console.error('Failed to connect to server stdio/stderr.');
+    if (testFiles.length === 0) {
+        console.warn('No test files found. (Looked for files starting with `test-` in out/)');
         return;
     }
 
-    console.log(`Started server process with PID: ${serverProcess.pid}`);
+    console.log(`Found ${testFiles.length} test files to run:`, testFiles);
 
-    // Listen for any errors from the server process
-    serverProcess.stderr.on('data', (data) => {
-        console.error(`[SERVER STDERR] ${data.toString()}`);
-    });
+    // 2. Start and initialize the language server
+    const connection = await startAndInitializeServer();
 
-    serverProcess.on('exit', (code) => {
-        if (code !== 0) {
-            console.error(`Server process exited with error code ${code}`);
+    // 3. Run each test file sequentially
+    let passed = 0;
+    for (const file of testFiles) {
+        try {
+            const testModule = await import(path.join(__dirname, file));
+            await testModule.run(connection);
+            passed++;
+        } catch (error: any) {
+            console.error(`!!!!!! Test file '${file}' FAILED:`, error.message);
+            // Stop on first failure
+            break; 
         }
-    });
+    }
 
-    // 2. Create a JSON-RPC connection to the server
+    // 4. Shut down the server
+    console.log('\n====== Test Suite Finished ======');
+    console.log(`${passed} out of ${testFiles.length} tests passed.`);
+    console.log('=================================\n');
+    shutdownServer(connection);
+}
+
+// Helper function to start the server and handle the initialize handshake
+async function startAndInitializeServer(): Promise<MessageConnection> {
+    const serverPath = path.join(__dirname, '../../server/out/server.js');
+    const serverProcess = spawn('node', [serverPath, '--stdio']);
+    serverProcess.stderr.on('data', (data) => console.error(`[SERVER STDERR] ${data.toString()}`))
+
     const connection = createMessageConnection(
         new StreamMessageReader(serverProcess.stdout),
         new StreamMessageWriter(serverProcess.stdin)
     );
-
-    // 3. Start listening for messages from the server
+    connection.onClose(() => serverProcess.kill());
     connection.listen();
-    console.log('Connection is listening.');
 
-    // 4. Send the 'initialize' request, declaring completion capabilities
     const initializeRequest = new RequestType<any, any, any>('initialize');
-    const initializeParams = {
+    await connection.sendRequest(initializeRequest, {
         processId: process.pid,
         rootUri: null,
-        capabilities: {
-            textDocument: {
-                completion: {
-                    completionItem: {
-                        snippetSupport: true
-                    }
-                }
-            }
-        }
-    };
-    console.log('Sending initialize request...');
-    await connection.sendRequest(initializeRequest, initializeParams);
-    console.log('Initialize request acknowledged.');
+        capabilities: { textDocument: { completion: { completionItem: { snippetSupport: true } } } }
+    });
 
-    // 5. Define and send the completion request
-    const completionRequest = new RequestType<any, any, any>('textDocument/completion');
-    const completionParams = {
-        textDocument: { uri: 'file:///test-completion.jsonata' },
-        position: { line: 0, character: 1 } // Cursor position right after the '$'
-    };
-
-    // Note: We don't even need to send the document content for this simple test,
-    // because our server's onCompletion handler currently returns all functions regardless of context.
-    console.log('Sending completion request for position:', completionParams.position);
-    const completionItems = await connection.sendRequest(completionRequest, completionParams) as CompletionItem[];
-
-    // 6. Print the results
-    console.log('\n--- Completion Items Received ---');
-    if (!completionItems || completionItems.length === 0) {
-        console.log('No completion items returned.');
-    } else {
-        completionItems.forEach(item => {
-            console.log(`  - Label: ${item.label} (Kind: ${item.kind})`);
-        });
-    }
-    console.log('--------------------------------\n');
-
-    // 7. Shut down
-    console.log('Test complete. Shutting down.');
-    connection.dispose();
-    serverProcess.kill();
+    return connection;
 }
 
-runTest().catch(error => {
-    console.error('Test client failed:', error);
+function shutdownServer(connection: MessageConnection) {
+    connection.dispose();
+}
+
+main().catch(error => {
+    console.error('Test runner failed:', error);
 });

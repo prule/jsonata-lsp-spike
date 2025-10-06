@@ -1,0 +1,68 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`JSONata AST Generation > should generate a valid AST for a complex expression and match snapshot 1`] = `
+{
+  "steps": [
+    {
+      "position": 7,
+      "type": "name",
+      "value": "Account",
+    },
+    {
+      "position": 13,
+      "stages": [
+        {
+          "expr": {
+            "lhs": {
+              "arguments": [
+                {
+                  "steps": [
+                    {
+                      "position": 28,
+                      "type": "name",
+                      "value": "Product",
+                    },
+                  ],
+                  "type": "path",
+                },
+              ],
+              "name": undefined,
+              "position": 21,
+              "procedure": {
+                "position": 20,
+                "type": "variable",
+                "value": "count",
+              },
+              "type": "function",
+              "value": "(",
+            },
+            "position": 31,
+            "rhs": {
+              "position": 33,
+              "type": "number",
+              "value": 1,
+            },
+            "type": "binary",
+            "value": ">",
+          },
+          "position": 14,
+          "type": "filter",
+        },
+      ],
+      "type": "name",
+      "value": "Order",
+    },
+    {
+      "position": 42,
+      "type": "name",
+      "value": "Product",
+    },
+    {
+      "position": 48,
+      "type": "name",
+      "value": "Price",
+    },
+  ],
+  "type": "path",
+}
+`;
